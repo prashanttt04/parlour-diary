@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#7A2E5A">
+  <title>Parlour Diary</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header id="top">
+    <button id="backBtn" class="icon-btn" data-a="back" aria-label="Back" hidden>&#8592;</button>
+    <div class="top-text">
+      <h1 id="title">Parlour Diary</h1>
+      <div id="subtitle"></div>
+    </div>
+  </header>
+
+  <main id="view"></main>
+
+  <nav id="nav"></nav>
+
+  <div id="sheetWrap" hidden>
+    <div class="sheet-backdrop" data-a="closeSheet"></div>
+    <div id="sheet" role="dialog" aria-modal="true"></div>
+  </div>
+
+  <div id="lock" hidden></div>
+  <div id="toast" hidden></div>
+
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

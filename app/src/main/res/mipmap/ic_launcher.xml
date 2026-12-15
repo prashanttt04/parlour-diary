@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A simple open diary with a flower mark -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#7A2E5A" android:pathData="M0,0 h108 v108 h-108 z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M30,36 L52,40 L52,74 L30,70 Z" />
+    <path android:fillColor="#F6DCE8"
+        android:pathData="M56,40 L78,36 L78,70 L56,74 Z" />
+    <path android:fillColor="#E8A3C3"
+        android:pathData="M67,46 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0 M67,54 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0 M63,50 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0 M71,50 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+    <path android:fillColor="#7A2E5A"
+        android:pathData="M67,50 m-2.5,0 a2.5,2.5 0 1,0 5,0 a2.5,2.5 0 1,0 -5,0" />
+    <path android:fillColor="#E8A3C3"
+        android:pathData="M35,47 h12 v2 h-12 z M35,53 h12 v2 h-12 z M35,59 h9 v2 h-9 z" />
+</vector>
