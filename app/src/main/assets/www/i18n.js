@@ -94,6 +94,12 @@ const I18N = {
     scanAdded: 'Added {n}', scanNext: 'Scan next', scanNotFound: 'No product has barcode {c}. Add it as a new product?', addNew: 'Add new',
     scanError: 'Scanner not available. Update "Google Play services" or type the barcode.', barcodeUsed: 'This barcode is already used for {n}',
     inStockNow: '{n} in stock',
+    stockHistory: 'Stock history', allProducts: 'All products', history: 'History', soldTo: 'Sold to {n}', restocked: 'New stock added',
+    stockCorrected: 'Stock corrected', openingStock: 'Product added', startingStock: 'Stock before history started', leftAfter: '{n} left',
+    paidAmt: 'Paid {a}', inExpenses: 'added to expenses', profitOnProducts: 'Profit on products', beforeDiscount: 'before discount',
+    soldThisMonth: 'Sold this month', profitThisMonth: 'Profit this month', inStockLbl: 'In stock', noStockHistory: 'No stock movements yet.',
+    changedInEdit: 'Changed by hand in Edit product', deleteStockEntryQ: 'Delete this stock entry?',
+    deleteStockEntryNote: 'Deleting changes the stock back. If this purchase was added to expenses, that expense is removed too.',
     yes: 'Yes', cancel: 'Cancel', save: 'Save', saved: 'Saved', saveFailed: 'Could not save! Please take a backup.',
 
     helpHtml: `
@@ -199,6 +205,12 @@ const I18N = {
     scanAdded: '{n} जोड़ा', scanNext: 'अगला स्कैन', scanNotFound: 'बारकोड {c} किसी सामान का नहीं है। नया सामान जोड़ें?', addNew: 'नया जोड़ें',
     scanError: 'स्कैनर नहीं चला। "Google Play services" अपडेट करें या बारकोड लिखें।', barcodeUsed: 'यह बारकोड पहले से {n} का है',
     inStockNow: '{n} स्टॉक में',
+    stockHistory: 'स्टॉक का हिसाब', allProducts: 'सारे सामान', history: 'हिसाब', soldTo: '{n} को बेचा', restocked: 'नया स्टॉक आया',
+    stockCorrected: 'स्टॉक ठीक किया', openingStock: 'सामान जोड़ा', startingStock: 'हिसाब शुरू होने से पहले का स्टॉक', leftAfter: '{n} बचे',
+    paidAmt: '{a} दिए', inExpenses: 'खर्च में जोड़ा', profitOnProducts: 'सामान पर मुनाफ़ा', beforeDiscount: 'छूट से पहले',
+    soldThisMonth: 'इस महीने बिके', profitThisMonth: 'इस महीने मुनाफ़ा', inStockLbl: 'स्टॉक में', noStockHistory: 'अभी कोई स्टॉक का लेन-देन नहीं।',
+    changedInEdit: 'सामान बदलें में हाथ से बदला', deleteStockEntryQ: 'यह स्टॉक एंट्री मिटाएं?',
+    deleteStockEntryNote: 'मिटाने पर स्टॉक वापस बदल जाएगा। अगर यह खरीद खर्च में जोड़ी थी, तो वह खर्च भी हट जाएगा।',
     yes: 'हाँ', cancel: 'रद्द', save: 'सेव करें', saved: 'सेव हुआ', saveFailed: 'सेव नहीं हुआ! कृपया बैकअप लें।',
 
     helpHtml: `

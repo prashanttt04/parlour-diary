@@ -41,6 +41,8 @@ Or open this folder in Android Studio and press **Run**.
 - WhatsApp bill, booking reminder, udhaar reminder and "time for your next visit" messages
 - Expenses with categories; restocking can add an expense automatically
 - Product stock with low-stock alerts, stock value and profit per piece
+- **Stock history** for each product, and for all products together: every sale, restock and correction, with the stock left after each. Restocks and corrections can be deleted and undone.
+- **Profit per sale:** each product line in a bill shows buying price, selling price and profit. Profit uses the buying price at the time of the sale, so later price changes don't alter old profits.
 - **Barcode scanning:**
   - Scan a product into the bill.
   - Scan an unknown code to create a new product.

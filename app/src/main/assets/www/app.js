@@ -49,7 +49,7 @@ function emptyDb() {
     v: 1,
     settings: { lang: 'en', shop: '', pin: '', big: false, lastBackup: 0, setupDone: false },
     services: [], products: [], packageTypes: [], expenseCats: [],
-    customers: [], sales: [], expenses: [], appointments: [], custPackages: [], payments: []
+    customers: [], sales: [], expenses: [], appointments: [], custPackages: [], payments: [], stockLog: []
   };
 }
 
@@ -115,6 +115,34 @@ function activePackages(cid) {
   return db.custPackages.filter(p => p.customerId === cid && p.used < p.sessions);
 }
 const lowStock = () => db.products.filter(p => p.stock <= (p.low || 0));
+
+/* ---------- product profit & stock history ---------- */
+const itemCost = i => i.cost != null ? i.cost : ((byId(db.products, i.refId) || {}).cost || 0);
+const itemProfit = i => round2((i.price - itemCost(i)) * i.qty);
+const saleProductProfit = s => s.items.filter(i => i.type === 'product').reduce((a, i) => a + itemProfit(i), 0);
+function logStock(productId, type, qty, extra) {
+  const p = byId(db.products, productId);
+  const e = Object.assign({ id: uid(), ts: Date.now(), productId, productName: p ? p.name : '', type, qty: round2(qty) }, extra || {});
+  db.stockLog.push(e);
+  return e;
+}
+/** Every stock movement (sales + restocks + corrections), newest first, with the stock left after each one. */
+function stockMoves(pid) {
+  const out = [];
+  for (const s of db.sales) for (const i of s.items) {
+    if (i.type !== 'product' || (pid && i.refId !== pid)) continue;
+    out.push({ ts: s.ts, pid: i.refId, kind: 'sale', qty: -i.qty, saleId: s.id, who: custName(s), price: i.price, profit: itemProfit(i) });
+  }
+  for (const l of db.stockLog) if (!pid || l.productId === pid)
+    out.push({ ts: l.ts, pid: l.productId, kind: l.type, qty: l.qty, logId: l.id, cost: l.cost, note: l.note });
+  out.sort((a, b) => b.ts - a.ts);
+  const bal = {};
+  for (const m of out) {
+    if (!(m.pid in bal)) { const p = byId(db.products, m.pid); bal[m.pid] = p ? p.stock : 0; }
+    m.after = bal[m.pid]; bal[m.pid] = round2(bal[m.pid] - m.qty);
+  }
+  return { moves: out, earlier: bal };
+}
 
 /** Money summary for a time range [a, b). */
 function summary(a, b) {
@@ -606,6 +634,7 @@ function afterSaveSheet(sale) {
   openSheet(`<div class="center" style="font-size:3rem">✅</div>
     <h3 class="center">${t('billSaved')} · ${money(sale.total)}</h3>
     ${sale.paid < sale.total ? `<p class="center"><span class="badge due">${t('due')} ${money(sale.total - sale.paid)}</span></p>` : ''}
+    ${sale.items.some(i => i.type === 'product') ? `<p class="center" style="color:var(--good)">${t('profitOnProducts')}: <b>${money(saleProductProfit(sale))}</b></p>` : ''}
     <div class="btn-row" style="flex-direction:column">
       ${c && c.phone ? `<button class="btn wa block" data-a="sendReceipt" data-id="${sale.id}">💬 ${t('sendReceiptWa')}</button>` : ''}
       <button class="btn primary block" data-a="newBillFromSheet">＋ ${t('nextCustomer')}</button>
@@ -632,10 +661,13 @@ function viewSaleSheet(id) {
   openSheet(`<h3>${esc(custName(s))}</h3>
     <div class="small muted" style="margin:-8px 0 10px">${fmtDate(s.ts)} · ${fmtTime(s.ts)}</div>
     <div class="card" style="padding:4px 14px">
-      ${s.items.map(i => `<div class="row"><div class="grow">${esc(i.name)}${i.qty > 1 ? ' × ' + i.qty : ''}</div><div class="amt">${money(i.price * i.qty)}</div></div>`).join('')}
+      ${s.items.map(i => `<div class="row"><div class="grow">${esc(i.name)}${i.qty > 1 ? ' × ' + i.qty : ''}
+        ${i.type === 'product' ? `<div class="small" style="color:${itemProfit(i) < 0 ? 'var(--bad)' : 'var(--good)'}">${t('cost')} ${money(itemCost(i))} → ${t('sell')} ${money(i.price)} · ${t('profit')} ${money(itemProfit(i))}</div>` : ''}</div>
+        <div class="amt">${money(i.price * i.qty)}</div></div>`).join('')}
       ${s.discount ? `<div class="row"><div class="grow muted">${t('discount')}</div><div class="amt">−${money(s.discount)}</div></div>` : ''}
       <div class="row"><div class="grow"><b>${t('total')}</b></div><div class="amt">${money(s.total)}</div></div>
       <div class="row"><div class="grow muted">${t('paid')} (${s.payMode === 'upi' ? 'UPI' : t('cash')})</div><div class="amt">${money(s.paid)}</div></div>
+      ${s.items.some(i => i.type === 'product') ? `<div class="row"><div class="grow" style="color:var(--good)"><b>${t('profitOnProducts')}</b>${s.discount ? ` <span class="small muted">(${t('beforeDiscount')})</span>` : ''}</div><div class="amt" style="color:var(--good)">${money(saleProductProfit(s))}</div></div>` : ''}
     </div>
     <div class="btn-row">
       ${c && c.phone ? `<button class="btn wa" data-a="sendReceipt" data-id="${s.id}">💬 ${t('receipt')}</button>` : ''}
@@ -998,10 +1030,11 @@ function renderProducts() {
   const stockValue = db.products.reduce((a, p) => a + Math.max(0, p.stock) * (p.cost || 0), 0);
   $('#view').innerHTML = `<div class="btn-row" style="margin-bottom:12px"><button class="btn primary" data-a="productForm">＋ ${t('addProduct')}</button>
     <button class="btn" data-a="scanProducts">📷 ${t('scanBarcode')}</button></div>
+    ${db.products.length ? `<button class="btn block" style="margin-bottom:12px" data-a="goto" data-v="stockHistory">🕘 ${t('stockHistory')}: ${t('allProducts')}</button>` : ''}
     ${db.products.length ? `<div class="tiles two"><div class="tile"><div class="lbl">${t('productsCount', { n: db.products.length })}</div><div class="val">${db.products.reduce((a, p) => a + Math.max(0, p.stock), 0)} ${t('units')}</div></div>
       <div class="tile"><div class="lbl">${t('stockValue')}</div><div class="val">${money(stockValue)}</div></div></div>` : ''}
     <div class="card" style="padding:0 14px">${list.length ? list.map(p => `<div class="row">
-      <div class="grow tap" data-a="productForm" data-id="${p.id}"><div class="name">${esc(p.name)}${p.barcode ? ' <span class="small muted">▮▯▮</span>' : ''}</div>
+      <div class="grow tap" data-a="viewProduct" data-id="${p.id}"><div class="name">${esc(p.name)}${p.barcode ? ' <span class="small muted">▮▯▮</span>' : ''}</div>
       <div class="meta">${t('cost')} ${money(p.cost || 0)} → ${t('sell')} ${money(p.price)} · ${t('profitPerPiece')} <b style="color:${p.price - (p.cost || 0) < 0 ? 'var(--bad)' : 'var(--good)'}">${money(p.price - (p.cost || 0))}</b></div></div>
       <span class="badge ${p.stock <= (p.low || 0) ? 'due' : 'ok'}">${p.stock} ${t('left')}</span>
       <button class="btn small" data-a="restock" data-id="${p.id}">＋ ${t('stock')}</button></div>`).join('') : `<div class="empty">${t('noProducts')}</div>`}</div>`;
@@ -1030,6 +1063,57 @@ function marginText(cost, price) {
   if (!price) return t('marginHint');
   const m = price - cost;
   return `${t('profitPerPiece')}: <b>${money(m)}</b>${cost ? ` (${Math.round(m / cost * 100)}%)` : ''}`;
+}
+function moveRow(m, showName) {
+  const p = byId(db.products, m.pid);
+  const icon = { sale: '🛒', restock: '📦', adjust: '✏️', opening: '🆕' }[m.kind] || '•';
+  const title = m.kind === 'sale' ? t('soldTo', { n: m.who }) : m.kind === 'restock' ? t('restocked') : m.kind === 'opening' ? t('openingStock') : t('stockCorrected');
+  const meta = m.kind === 'sale' ? `${money(m.price)}${-m.qty > 1 ? ' × ' + (-m.qty) : ''} · <span style="color:${m.profit < 0 ? 'var(--bad)' : 'var(--good)'}">${t('profit')} ${money(m.profit)}</span>`
+    : m.kind === 'restock' && m.cost ? t('paidAmt', { a: money(m.cost) }) : (m.note ? esc(m.note) : '');
+  return `<div class="row tap" data-a="${m.kind === 'sale' ? 'viewSale' : 'viewStockLog'}" data-id="${m.saleId || m.logId}">
+    <span style="font-size:1.2rem;width:26px">${icon}</span>
+    <div class="grow"><div class="name">${showName && p ? esc(p.name) + ' · ' : ''}${esc(title)}</div>
+    <div class="meta">${fmtDateShort(m.ts)} ${fmtTime(m.ts)}${meta ? ' · ' + meta : ''}</div></div>
+    <div style="text-align:right"><div class="amt ${m.qty < 0 ? 'minus' : 'plus'}">${m.qty > 0 ? '+' : '−'}${Math.abs(m.qty)}</div>
+    <div class="small muted">${t('leftAfter', { n: m.after })}</div></div></div>`;
+}
+function renderProduct() {
+  const p = byId(db.products, ui.params.id);
+  if (!p) { back(); return; }
+  setHeader(p.name, p.barcode ? '▮▯▮ ' + p.barcode : '', true);
+  const { moves, earlier } = stockMoves(p.id);
+  const m0 = new Date(); m0.setDate(1); m0.setHours(0, 0, 0, 0);
+  const month = moves.filter(m => m.kind === 'sale' && m.ts >= m0.getTime());
+  const soldQty = month.reduce((a, m) => a - m.qty, 0), profit = month.reduce((a, m) => a + m.profit, 0);
+  const hasOpening = moves.some(m => m.kind === 'opening');
+  $('#view').innerHTML = `
+    <div class="tiles">
+      <div class="tile ${p.stock <= (p.low || 0) ? '' : 'hero'}" style="${p.stock <= (p.low || 0) ? 'background:var(--bad-soft);border-color:#F0C9C5' : ''}"><div class="lbl">${t('inStockLbl')}</div><div class="val">${p.stock}</div></div>
+      <div class="tile"><div class="lbl">${t('soldThisMonth')}</div><div class="val">${soldQty}</div></div>
+      <div class="tile"><div class="lbl">${t('profitThisMonth')}</div><div class="val" style="color:${profit < 0 ? 'var(--bad)' : 'var(--good)'}">${money(profit)}</div></div>
+    </div>
+    <div class="card small">${t('cost')} ${money(p.cost || 0)} → ${t('sell')} ${money(p.price)} · ${t('profitPerPiece')} <b style="color:var(--good)">${money(p.price - (p.cost || 0))}</b></div>
+    <div class="btn-row" style="margin-bottom:4px"><button class="btn primary" data-a="restock" data-id="${p.id}">＋ ${t('addStock')}</button>
+      <button class="btn" data-a="productForm" data-id="${p.id}">✏️ ${t('edit')}</button></div>
+    <div class="sec-title">🕘 ${t('stockHistory')}</div>
+    <div class="card" style="padding:0 14px">${moves.map(m => moveRow(m)).join('')}
+      ${!hasOpening && (earlier[p.id] || !moves.length) ? `<div class="row"><span style="font-size:1.2rem;width:26px">📋</span><div class="grow"><div class="name">${t('startingStock')}</div></div><div class="amt">${moves.length ? earlier[p.id] : p.stock}</div></div>` : ''}
+      ${!moves.length ? `<div class="empty">${t('noStockHistory')}</div>` : ''}</div>`;
+}
+function renderStockHistory() {
+  setHeader(t('stockHistory'), t('allProducts'), true);
+  const moves = stockMoves(null).moves.filter(m => byId(db.products, m.pid)).slice(0, 300);
+  $('#view').innerHTML = `<div class="card" style="padding:0 14px">${moves.length ? moves.map(m => moveRow(m, true)).join('') : `<div class="empty">${t('noStockHistory')}</div>`}</div>`;
+}
+function viewStockLogSheet(id) {
+  const l = byId(db.stockLog, id); if (!l) return;
+  const title = l.type === 'restock' ? t('restocked') : l.type === 'opening' ? t('openingStock') : t('stockCorrected');
+  openSheet(`<h3>${esc(l.productName)}: ${esc(title)}</h3>
+    <div class="card"><div><b>${l.qty > 0 ? '+' : '−'}${Math.abs(l.qty)}</b> · ${fmtDate(l.ts)} ${fmtTime(l.ts)}</div>
+      ${l.cost ? `<div class="mt">${t('paidAmt', { a: money(l.cost) })}${l.expenseId ? ' · ' + t('inExpenses') : ''}</div>` : ''}
+      ${l.note ? `<div class="mt muted">${esc(l.note)}</div>` : ''}</div>
+    <button class="btn danger block" data-a="deleteStockLog" data-id="${l.id}">🗑 ${t('delete')}</button>
+    <p class="small muted">${t('deleteStockEntryNote')}</p>`);
 }
 function restockForm(id) {
   const p = byId(db.products, id);
@@ -1159,7 +1243,8 @@ const VIEWS = {
   home: renderHome, bill: renderBill, customers: renderCustomers, customer: renderCustomer,
   appts: renderAppts, reports: renderReports, more: renderMore, services: renderServices,
   products: renderProducts, expenses: renderExpensesView, packages: renderPackages,
-  backup: renderBackup, settings: renderSettings, help: renderHelp
+  backup: renderBackup, settings: renderSettings, help: renderHelp,
+  product: renderProduct, stockHistory: renderStockHistory
 };
 
 /* =====================================================================
@@ -1400,13 +1485,32 @@ const A = {
     if (dup) { toast(t('barcodeUsed', { n: dup.name })); return; }
     const o = { name, barcode, price: num(val('pPrice')), cost: num(val('pCost')), stock: num(val('pStock')), low: num(val('pLow')) };
     let id = d.id;
-    if (id) Object.assign(byId(db.products, id), o); else { id = uid(); db.products.push(Object.assign({ id }, o)); }
+    if (id) {
+      const p = byId(db.products, id), diff = round2(o.stock - p.stock);
+      Object.assign(p, o);
+      if (diff) logStock(id, 'adjust', diff, { note: t('changedInEdit') });
+    } else {
+      id = uid(); db.products.push(Object.assign({ id, createdAt: Date.now() }, o));
+      if (o.stock) logStock(id, 'opening', o.stock);
+    }
     save(); closeSheet();
     if (ui.addScannedToBill && bill && ui.view === 'bill') { ui.addScannedToBill = false; addItem('product', id); toast(t('scanAdded', { n: name })); }
     else { ui.addScannedToBill = false; render(); }
   },
   deleteProduct: d => removeWithUndo('products', d.id),
   restock: d => restockForm(d.id),
+  viewProduct: d => { closeSheet(); go('product', { id: d.id }); },
+  viewStockLog: d => viewStockLogSheet(d.id),
+  deleteStockLog: d => confirmBox(t('deleteStockEntryQ'), () => removeWithUndo('stockLog', d.id, t('deleted'),
+    l => {
+      const p = byId(db.products, l.productId); if (p) p.stock = round2(p.stock - l.qty);
+      const i = l.expenseId ? db.expenses.findIndex(e => e.id === l.expenseId) : -1;
+      l._expense = i >= 0 ? db.expenses.splice(i, 1)[0] : null;
+    },
+    l => {
+      const p = byId(db.products, l.productId); if (p) p.stock = round2(p.stock + l.qty);
+      if (l._expense) db.expenses.push(l._expense); delete l._expense;
+    }), t('delete')),
   typedBarcode: () => { const v = val('tbCode'), cb = scanCb; scanCb = null; closeSheet(); cb && cb(v); },
   scanIntoForm: () => {
     const keep = { name: val('pName'), price: val('pPrice'), cost: val('pCost'), stock: val('pStock'), low: val('pLow'), id: ($('[data-a="saveProduct"]') || {}).dataset.id };
@@ -1422,17 +1526,20 @@ const A = {
   scanProducts: () => scanBarcode(code => handleScan(code,
     p => openSheet(`<h3>${esc(p.name)}</h3><p>${t('inStockNow', { n: p.stock })} · ${t('sell')} ${money(p.price)}</p>
       <div class="btn-row"><button class="btn primary" data-a="restock" data-id="${p.id}">＋ ${t('addStock')}</button>
-      <button class="btn" data-a="productForm" data-id="${p.id}">✏️ ${t('edit')}</button></div>`),
+      <button class="btn" data-a="viewProduct" data-id="${p.id}">🕘 ${t('history')}</button></div>`),
     c => productForm(undefined, c))),
   saveRestock: d => {
     const p = byId(db.products, d.id), q = num(val('rQty')), cost = num(val('rCost'));
     if (q <= 0) { toast(t('enterQty')); return; }
     p.stock = round2(p.stock + q);
     if (cost > 0) p.cost = round2(cost / q);
+    let expenseId = null;
     if (cost > 0 && $('#rExp').checked) {
       const cat = db.expenseCats.find(c => /product|सामान/i.test(c)) || db.expenseCats[0] || t('other');
-      db.expenses.push({ id: uid(), ts: Date.now(), cat, amount: cost, note: `${p.name} ×${q}` });
+      expenseId = uid();
+      db.expenses.push({ id: expenseId, ts: Date.now(), cat, amount: cost, note: `${p.name} ×${q}` });
     }
+    logStock(p.id, 'restock', q, { cost, expenseId });
     save(); closeSheet(); render(); toast(t('stockAdded'));
   },
 
