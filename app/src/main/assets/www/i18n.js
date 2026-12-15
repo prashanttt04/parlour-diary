@@ -100,6 +100,11 @@ const I18N = {
     soldThisMonth: 'Sold this month', profitThisMonth: 'Profit this month', inStockLbl: 'In stock', noStockHistory: 'No stock movements yet.',
     changedInEdit: 'Changed by hand in Edit product', deleteStockEntryQ: 'Delete this stock entry?',
     deleteStockEntryNote: 'Deleting changes the stock back. If this purchase was added to expenses, that expense is removed too.',
+    nLowTitle: 'Running low: {n}', nLowText: 'Only {s} left. Buy more soon.', nOutTitle: 'Finished: {n}', nOutText: 'No stock left. Buy more before the next customer asks.',
+    notifTitle: 'Low stock alerts', notifBlocked: 'Notifications are turned off for this app.', allow: 'Allow',
+    notifInstant: 'Notify me as soon as a product runs low', notifDaily: 'Daily reminder of products running low', at: 'Reminder time',
+    notifHint: 'The warning level is set for each product ("Warn when stock is" in Products & stock).',
+    testNotif: 'Send a test notification', nTestTitle: 'Parlour Diary', nTestText: 'Notifications are working 🌸',
     yes: 'Yes', cancel: 'Cancel', save: 'Save', saved: 'Saved', saveFailed: 'Could not save! Please take a backup.',
 
     helpHtml: `
@@ -211,6 +216,11 @@ const I18N = {
     soldThisMonth: 'इस महीने बिके', profitThisMonth: 'इस महीने मुनाफ़ा', inStockLbl: 'स्टॉक में', noStockHistory: 'अभी कोई स्टॉक का लेन-देन नहीं।',
     changedInEdit: 'सामान बदलें में हाथ से बदला', deleteStockEntryQ: 'यह स्टॉक एंट्री मिटाएं?',
     deleteStockEntryNote: 'मिटाने पर स्टॉक वापस बदल जाएगा। अगर यह खरीद खर्च में जोड़ी थी, तो वह खर्च भी हट जाएगा।',
+    nLowTitle: 'कम बचा: {n}', nLowText: 'सिर्फ़ {s} बचे हैं। जल्दी और मँगवाएं।', nOutTitle: 'ख़त्म: {n}', nOutText: 'स्टॉक ख़त्म हो गया। अगला ग्राहक माँगे उससे पहले मँगवाएं।',
+    notifTitle: 'कम स्टॉक की सूचना', notifBlocked: 'इस ऐप की सूचनाएं बंद हैं।', allow: 'चालू करें',
+    notifInstant: 'सामान कम होते ही सूचना दें', notifDaily: 'कम सामान की रोज़ याद दिलाएं', at: 'याद दिलाने का समय',
+    notifHint: 'हर सामान की चेतावनी की संख्या "सामान और स्टॉक" में "इतना बचे तो बताएं" से तय होती है।',
+    testNotif: 'टेस्ट सूचना भेजें', nTestTitle: 'पार्लर डायरी', nTestText: 'सूचनाएं काम कर रही हैं 🌸',
     yes: 'हाँ', cancel: 'रद्द', save: 'सेव करें', saved: 'सेव हुआ', saveFailed: 'सेव नहीं हुआ! कृपया बैकअप लें।',
 
     helpHtml: `

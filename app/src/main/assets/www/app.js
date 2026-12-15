@@ -47,7 +47,8 @@ const STORE_KEY = 'parlourDiary';
 function emptyDb() {
   return {
     v: 1,
-    settings: { lang: 'en', shop: '', pin: '', big: false, lastBackup: 0, setupDone: false },
+    settings: { lang: 'en', shop: '', pin: '', big: false, lastBackup: 0, setupDone: false,
+      lowNotify: true, dailyNotify: true, dailyHour: 10, notifAsked: false },
     services: [], products: [], packageTypes: [], expenseCats: [],
     customers: [], sales: [], expenses: [], appointments: [], custPackages: [], payments: [], stockLog: []
   };
@@ -313,6 +314,42 @@ function handleScan(code, onFound, onMissing) {
   if (p) onFound(p); else onMissing(code);
 }
 const productByBarcode = code => db.products.find(x => x.barcode && x.barcode === code);
+
+/* ---------- phone notifications (low stock) ---------- */
+const canNotify = () => NATIVE && typeof Android.notify === 'function';
+const notifAllowed = () => canNotify() && Android.notificationsAllowed();
+function hashId(str) { let h = 7; for (const ch of String(str)) h = (h * 31 + ch.charCodeAt(0)) | 0; return Math.abs(h % 900) + 1; }
+function syncDailyCheck() {
+  if (canNotify()) Android.setDailyCheck(!!(db.settings.lowNotify && db.settings.dailyNotify), db.settings.dailyHour || 10);
+}
+function askNotifyPermission(force, cb) {
+  if (!canNotify() || !db.settings.lowNotify || notifAllowed()) { cb && cb(); return; }
+  if (!force && db.settings.notifAsked) return;
+  db.settings.notifAsked = true; save();
+  nativeCallbacks.notifPerm = r => { if (r !== 'granted' && force) Android.openNotificationSettings(); cb && cb(); };
+  Android.requestNotificationPermission();
+}
+const stockSnapshot = ids => { const m = {}; for (const id of ids) { const p = byId(db.products, id); if (p) m[id] = p.stock; } return m; };
+/** After stock changes, alert for products that just crossed their warning level or ran out. */
+function alertLowStock(before) {
+  if (!db.settings.lowNotify) return;
+  for (const id in before) {
+    const p = byId(db.products, id); if (!p) continue;
+    const was = before[id], low = p.low || 0;
+    let title = null, text = '';
+    if (p.stock <= 0 && was > 0) { title = t('nOutTitle', { n: p.name }); text = t('nOutText'); }
+    else if (p.stock <= low && was > low) { title = t('nLowTitle', { n: p.name }); text = t('nLowText', { s: p.stock }); }
+    if (!title) continue;
+    if (notifAllowed()) Android.notify(hashId(id), title, text);
+    else toast(title + ': ' + text);
+  }
+}
+window.openScreen = function (v) {
+  if (v !== 'products' || !db.settings.setupDone) return;
+  closeSheet(); bill = null;
+  ui.stack = [{ view: 'more', params: {} }]; ui.view = 'products'; ui.params = {};
+  render();
+};
 function openUrl(url) { if (NATIVE) Android.openUrl(url); else window.open(url, '_blank'); }
 function waNumber(phone) {
   let d = String(phone || '').replace(/\D/g, '');
@@ -593,6 +630,9 @@ function addItem(type, id) {
 
 function saveBill() {
   if (!bill.items.length) return;
+  const prodIds = new Set(bill.items.filter(i => i.type === 'product').map(i => i.refId));
+  if (bill.editingId) { const o = byId(db.sales, bill.editingId); if (o) o.items.forEach(i => { if (i.type === 'product') prodIds.add(i.refId); }); }
+  const stockBefore = stockSnapshot(prodIds);
   const total = billTotal();
   const hasPkg = bill.items.some(i => i.type === 'package' || i.type === 'redeem');
   let paid = total;
@@ -620,6 +660,7 @@ function saveBill() {
     } else db.sales.push(sale);
   } else db.sales.push(sale);
   applySale(sale, +1);
+  alertLowStock(stockBefore);
   if (bill.apptId) { const ap = byId(db.appointments, bill.apptId); if (ap) { ap.done = true; ap.saleId = sale.id; } }
   save();
   bill = null;
@@ -1225,6 +1266,14 @@ function renderSettings() {
     </div>
     <div class="card"><label class="f"><span>${t('shopName')}</span><input class="in" id="stShop" value="${esc(s.shop)}"></label>
       <button class="btn block" data-a="saveShop">${t('save')}</button></div>
+    <div class="card"><h2>🔔 ${t('notifTitle')}</h2>
+      ${canNotify() && s.lowNotify && !notifAllowed() ? `<div class="banner bad"><div class="grow">${t('notifBlocked')}</div><button class="btn small" data-a="allowNotif">${t('allow')}</button></div>` : ''}
+      <label class="check"><input type="checkbox" data-a="toggleLowNotify" ${s.lowNotify ? 'checked' : ''}> ${t('notifInstant')}</label>
+      <label class="check"><input type="checkbox" data-a="toggleDailyNotify" ${s.dailyNotify ? 'checked' : ''} ${s.lowNotify ? '' : 'disabled'}> ${t('notifDaily')}</label>
+      <label class="f" style="margin-left:32px"><span>${t('at')}</span><select class="in" id="stHour" data-in="dailyHour" ${s.lowNotify && s.dailyNotify ? '' : 'disabled'}>
+        ${[7, 8, 9, 10, 11, 12, 13, 17, 18, 19, 20, 21].map(h => `<option value="${h}" ${h === (s.dailyHour || 10) ? 'selected' : ''}>${new Date(2000, 0, 1, h).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })}</option>`).join('')}</select></label>
+      <p class="small muted" style="margin-top:0">${t('notifHint')}</p>
+      ${canNotify() ? `<button class="btn block" data-a="testNotif">${t('testNotif')}</button>` : ''}</div>
     <div class="card"><h2>🔐 ${t('pinLock')}</h2>
       <p class="small muted" style="margin-top:0">${s.pin ? t('pinOn') : t('pinOff')}</p>
       <div class="btn-row"><button class="btn" data-a="setPin">${s.pin ? t('changePin') : t('setPin')}</button>
@@ -1311,6 +1360,10 @@ const A = {
   toggleBig: () => { db.settings.big = !db.settings.big; save(); render(); },
   saveShop: () => { db.settings.shop = val('stShop'); save(); toast(t('saved')); },
   setPin: () => showLock('set1'),
+  allowNotif: () => askNotifyPermission(true, render),
+  toggleLowNotify: () => { db.settings.lowNotify = !db.settings.lowNotify; save(); syncDailyCheck(); if (db.settings.lowNotify) askNotifyPermission(true, render); render(); },
+  toggleDailyNotify: () => { db.settings.dailyNotify = !db.settings.dailyNotify; save(); syncDailyCheck(); render(); },
+  testNotif: () => askNotifyPermission(true, () => { if (notifAllowed()) Android.notify(999, t('nTestTitle'), t('nTestText')); render(); }),
   removePin: () => confirmBox(t('removePinQ'), () => { db.settings.pin = ''; save(); render(); }, t('removePin')),
   addCat: () => { const v = val('newCat'); if (v && !db.expenseCats.includes(v)) { db.expenseCats.push(v); save(); render(); } },
   removeCat: d => { const c = db.expenseCats[+d.i]; confirmBox(t('removeCatQ', { c }), () => { db.expenseCats.splice(+d.i, 1); save(); render(); }, t('remove')); },
@@ -1492,6 +1545,7 @@ const A = {
     } else {
       id = uid(); db.products.push(Object.assign({ id, createdAt: Date.now() }, o));
       if (o.stock) logStock(id, 'opening', o.stock);
+      askNotifyPermission(false);
     }
     save(); closeSheet();
     if (ui.addScannedToBill && bill && ui.view === 'bill') { ui.addScannedToBill = false; addItem('product', id); toast(t('scanAdded', { n: name })); }
@@ -1608,11 +1662,17 @@ document.addEventListener('input', e => {
   } else if (k === 'apptName') {
     const c = db.customers.find(x => x.name.toLowerCase() === el.value.trim().toLowerCase());
     const ph = $('#aPhone'); if (c && c.phone && ph && !ph.value) ph.value = c.phone;
+  } else if (k === 'dailyHour') {
+    db.settings.dailyHour = +el.value; save(); syncDailyCheck();
   } else if (k === 'pMargin') {
     $('#pMargin').innerHTML = marginText(val('pCost'), val('pPrice'));
   } else if (k === 'rQty') {
     const c = num(el.dataset.cost), q = num(el.value), r = $('#rCost'); if (r && c) r.value = round2(c * q) || '';
   }
+});
+
+document.addEventListener('change', e => {
+  if (e.target && e.target.dataset && e.target.dataset.in === 'dailyHour') { db.settings.dailyHour = +e.target.value; save(); syncDailyCheck(); }
 });
 
 // USB/Bluetooth barcode scanners type the code and press Enter
@@ -1631,3 +1691,9 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') back(); });
 db = loadDb();
 render();
 if (db.settings.pin && db.settings.setupDone) showLock('unlock');
+if (db.settings.setupDone) {
+  syncDailyCheck();
+  if (db.products.length) setTimeout(() => askNotifyPermission(false), 800);
+  const target = NATIVE && Android.getLaunchTarget ? Android.getLaunchTarget() : '';
+  if (target) openScreen(target);
+}

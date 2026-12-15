@@ -23,6 +23,7 @@ Or open this folder in Android Studio and press **Run**.
 |---|---|
 | Native shell (WebView, storage, file save/share, WhatsApp links, Back button) | `app/src/main/java/com/parlourdiary/app/MainActivity.java` |
 | File sharing provider (backups and Excel exports to WhatsApp, Drive) | `ShareProvider.java` |
+| Low-stock notifications and daily check alarm | `Notifier.java`, `StockAlarmReceiver.java` |
 | All screens and logic | `app/src/main/assets/www/app.js` |
 | English and Hindi text, starter service list | `app/src/main/assets/www/i18n.js` |
 | Look and feel | `app/src/main/assets/www/style.css` |
@@ -42,6 +43,10 @@ Or open this folder in Android Studio and press **Run**.
 - Expenses with categories; restocking can add an expense automatically
 - Product stock with low-stock alerts, stock value and profit per piece
 - **Stock history** for each product, and for all products together: every sale, restock and correction, with the stock left after each. Restocks and corrections can be deleted and undone.
+- **Low-stock phone notifications:**
+  - An instant alert when a sale brings a product down to its warning level, and again when it runs out.
+  - A daily reminder at a chosen time listing everything that's low, even if the app isn't opened.
+  - Set up in More → Settings. Uses `POST_NOTIFICATIONS`, and `RECEIVE_BOOT_COMPLETED` to keep the daily reminder after a restart.
 - **Profit per sale:** each product line in a bill shows buying price, selling price and profit. Profit uses the buying price at the time of the sale, so later price changes don't alter old profits.
 - **Barcode scanning:**
   - Scan a product into the bill.

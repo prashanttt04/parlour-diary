@@ -45,10 +45,12 @@ public class MainActivity extends Activity {
 
     private static final int REQ_SAVE_FILE = 101;
     private static final int REQ_OPEN_FILE = 102;
+    private static final int REQ_NOTIFY = 201;
     private static final int SNAPSHOTS_TO_KEEP = 30;
 
     private WebView web;
     private String pendingSaveContent;
+    private String launchTarget = "";
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -74,12 +76,37 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+        readLaunchTarget(getIntent());
+        Notifier.ensureChannel(this);
         web.loadUrl("file:///android_asset/www/index.html");
 
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
         }
+    }
+
+    /** A tap on a notification opens the app on a given screen (e.g. Products). */
+    private void readLaunchTarget(Intent i) {
+        String t = i == null ? null : i.getStringExtra(Notifier.EXTRA_OPEN);
+        if (t != null) launchTarget = t;
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        readLaunchTarget(intent);
+        if (!launchTarget.isEmpty()) {
+            String t = launchTarget;
+            launchTarget = "";
+            callJs("openScreen", t, null);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == REQ_NOTIFY) callJs("onNative", "notifPerm", Notifier.allowed(this) ? "granted" : "denied");
     }
 
     @SuppressWarnings("deprecation")
@@ -317,6 +344,63 @@ public class MainActivity extends Activity {
                     callJs("onNative", "scan", "!error");
                 }
             });
+        }
+
+        /** Screen requested by a notification tap at launch ("" if none). Cleared after reading. */
+        @JavascriptInterface
+        public String getLaunchTarget() {
+            String t = launchTarget;
+            launchTarget = "";
+            return t;
+        }
+
+        @JavascriptInterface
+        public boolean notificationsAllowed() {
+            return Notifier.allowed(MainActivity.this);
+        }
+
+        /** Asks for notification permission (Android 13+). Result: onNative('notifPerm', 'granted'|'denied'). */
+        @JavascriptInterface
+        public void requestNotificationPermission() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 33 && !Notifier.allowed(MainActivity.this)) {
+                    requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFY);
+                } else {
+                    callJs("onNative", "notifPerm", Notifier.allowed(MainActivity.this) ? "granted" : "denied");
+                }
+            });
+        }
+
+        /** Opens this app's notification settings, for when permission was refused earlier. */
+        @JavascriptInterface
+        public void openNotificationSettings() {
+            runOnUiThread(() -> {
+                try {
+                    Intent i;
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        i = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+                    } else {
+                        i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.parse("package:" + getPackageName()));
+                    }
+                    startActivity(i);
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "Open phone Settings → Apps → Parlour Diary → Notifications", Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+
+        /** Shows a low-stock notification right now. */
+        @JavascriptInterface
+        public void notify(int id, String title, String text) {
+            Notifier.post(MainActivity.this, id, title, text, null);
+        }
+
+        /** Turns the once-a-day morning stock check on/off and sets its hour (0-23). */
+        @JavascriptInterface
+        public void setDailyCheck(boolean enabled, int hour) {
+            Notifier.saveSchedule(MainActivity.this, enabled, hour);
         }
 
         /** WhatsApp links (https://wa.me/...), phone calls (tel:) etc. */
